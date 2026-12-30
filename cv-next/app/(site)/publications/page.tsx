@@ -1,309 +1,350 @@
-// app/(site)/publications/page.tsx
-export const metadata = {
-  title: "Publications · JEVG",
-  description:
-    "Academic publications and project outputs by José Emmanuel Vázquez-Galán.",
-};
+import Link from "next/link";
+import Card from "../../../components/Card";
+import JsonLd from "../../../components/JsonLd";
+import CitationTools from "../../../components/publications/CitationTools";
+import { professionalProfile, socialLinks } from "../../../content/profile";
+import { publicationGroups } from "../../../content/publications";
+import {
+  createBibTeXCitation,
+  createIeeeCitation,
+  getPublicationMetrics,
+  getPublications,
+} from "../../../lib/publication-catalog";
+import { createPageMetadata } from "../../../lib/seo";
+import {
+  getPublicationsPageStructuredData,
+  isPortfolioOwner,
+} from "../../../lib/structured-data";
 
-type Link = { label: string; href: string };
+const description =
+  `Academic work by ${professionalProfile.name}, grouped by related research project and linked to original publication sources.`;
 
-type Contributor = { name: string; role?: string };
+export const metadata = createPageMetadata({
+  title: "Academic Research & Scientific Publications",
+  description,
+  pathname: "/publications",
+});
 
-type Pub = {
-  kind: "Conference paper" | "Journal article";
-  title: string;
-  date: string; // ISO or YYYY-MM-DD
-  venue: string; // e.g., "CCE 2024" or "Research in Computing Science (RCS)"
-  venueNote?: string; // explanatory note about the venue
-  country?: string;
-  issn?: string;
-  doi?: string;
-  doiUrl?: string;
-  pdfUrl?: string;
-  links?: Link[];
-  contributors: Contributor[];
-};
-
-type ProjectGroup = {
-  projectTitle: string;
-  projectUrl: string;
-  intro?: string; // short context for the project
-  explainer?: string; // paragraph explaining the timeline/conference vs journal
-  pubs: Pub[];
-};
-
-const ORCID_URL = "https://orcid.org/0009-0003-8131-0069";
-
-const GROUPS: ProjectGroup[] = [
-  {
-    projectTitle:
-      "Synthetic EEG Signal Generator of Morphologies Associated with Epileptogenic Events",
-    projectUrl:
-      "https://joseemmanuelvg.github.io/Synthetic_EEG_Generator_With_Epileptogenic_Events-JEVG/#",
-    intro:
-      "Methodology and tooling to synthesize EEG signals, emulate specific morphologies, and support analysis workflows.",
-    explainer:
-      "This project originated as a conference work (presentation and publication under IEEE at CCE 2024) and later evolved into a journal article in RCS, consolidating results for broader academic dissemination.",
-    pubs: [
-      {
-        kind: "Conference paper",
-        title:
-          "CCE 2024 – 21st International Conference on Electrical Engineering, Computing Science and Automatic Control",
-        date: "2024-10-23",
-        venue: "___",
-        venueNote:
-          "International IEEE conference held in Mexico City (Oct 23–25, 2024), where the work was presented and published via IEEE.",
-        doi: "10.1109/CCE62852.2024.10770922",
-        doiUrl: "https://doi.org/10.1109/CCE62852.2024.10770922",
-        links: [
-          { label: "IEEE Xplore", href: "https://ieeexplore.ieee.org/document/10770922" },
-          { label: "ORCID record", href: ORCID_URL },
-        ],
-        contributors: [
-          { name: "José-Emmanuel Vázquez-Galán", role: "Main Author" },
-          { name: "Blanca Tovar-Corona", role: "Author" },
-          { name: "Laura-Ivoone Garay-Jiménez", role: "Author" },
-          { name: "Martín-Arturo Silva-Ramírez", role: "Author" },
-        ],
-      },
-      {
-        kind: "Journal article",
-        title:
-          "Research in Computing Science (RCS)",
-        date: "2023-11-10",
-        venue: "___",
-        venueNote:
-          "Open-access scientific journal published by CIC-IPN. Focused on computer science and computing engineering research.",
-        country: "Mexico",
-        issn: "1870-4069",
-        pdfUrl:
-          "https://www.rcs.cic.ipn.mx/2024_153_5/Synthetic%20EEG%20Signal%20Generator%20of%20Morphologies%20Associated%20with%20Epileptogenic%20Events.pdf",
-        links: [
-          { label: "Journal page", href: "https://www.rcs.cic.ipn.mx/2024_153_5/" },
-          { label: "ORCID record", href: ORCID_URL },
-        ],
-        contributors: [
-          {
-            name: "José-Emmanuel Vázquez-Galán",
-            role: "Investigation, Software, Writing — review & editing",
-          },
-          { name: "Blanca Tovar-Corona", role: "Supervision, Investigation" },
-          { name: "Laura-Ivoone Garay-Jiménez", role: "Supervision, Investigation" },
-        ],
-      },
-    ],
-  },
-];
-
-function formatDate(d: string) {
-  try {
-    const date = new Date(d);
-    const y = date.getUTCFullYear();
-    const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-    const day = String(date.getUTCDate()).padStart(2, "0");
-    return d.length >= 10 ? `${y}-${m}-${day}` : `${y}-${m}`;
-  } catch {
-    return d;
-  }
+function formatDate(value: string) {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    year: "numeric",
+  }).format(date);
 }
 
-function Badge({ children }: { children: React.ReactNode }) {
+function PublicationTypeBadge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-700">
+    <span className="inline-flex items-center rounded-full border border-border bg-muted-surface px-3 py-1 text-xs font-medium text-foreground">
       {children}
     </span>
   );
 }
 
+function getSourceLinks(publication: (typeof publicationGroups)[number]["pubs"][number]) {
+  const candidates = [
+    ...(publication.doiUrl
+      ? [{ label: "DOI", href: publication.doiUrl }]
+      : []),
+    ...(publication.pdfUrl
+      ? [{ label: "Full text (PDF)", href: publication.pdfUrl }]
+      : []),
+    ...(publication.links ?? []),
+    ...(publication.publicationUrl
+      ? [{ label: "Publication record", href: publication.publicationUrl }]
+      : []),
+  ];
+  const seen = new Set<string>();
+  return candidates.filter((link) => {
+    if (seen.has(link.href)) return false;
+    seen.add(link.href);
+    return true;
+  });
+}
+
 export default function PublicationsPage() {
-  // JSON-LD para SEO: un Project con hasPart = artículos
-  const jsonLd = GROUPS.map((g) => ({
-    "@context": "https://schema.org",
-    "@type": "Project",
-    name: g.projectTitle,
-    url: g.projectUrl,
-    description: g.intro,
-    creator: { "@type": "Person", name: "José Emmanuel Vázquez-Galán" },
-    sameAs: [ORCID_URL],
-    hasPart: g.pubs.map((p) => ({
-      "@type": "ScholarlyArticle",
-      headline: p.title,
-      datePublished: p.date,
-      inLanguage: "en",
-      isPartOf: {
-        "@type": "Periodical",
-        name: p.venue,
-        issn: p.issn,
-      },
-      url:
-        p.doiUrl ??
-        p.pdfUrl ??
-        (p.links?.[0]?.href ?? "https://joseemmanuelvg.github.io/publications"),
-      identifier: p.doi ? `https://doi.org/${p.doi}` : undefined,
-      author: p.contributors.map((c) => ({ "@type": "Person", name: c.name })),
-    })),
-  }));
+  const entries = getPublications();
+  const metrics = getPublicationMetrics(entries);
+  const publications = entries.map(({ publication }) => publication);
 
   return (
-    <section className="space-y-6">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Publications</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Academic work grouped by project. Full live record on{" "}
-            <a
-              className="underline underline-offset-4"
-              href={ORCID_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              ORCID
-            </a>.
-          </p>
-        </div>
-        <a
-          href={ORCID_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-50"
-        >
-          <span className="inline-flex size-5 items-center justify-center rounded-full bg-slate-100 text-[10px] font-semibold">
-            OR
-          </span>
-          View ORCID
-        </a>
-      </div>
-
-      <div className="grid gap-5">
-        {GROUPS.map((g, i) => (
-          <article
-            key={i}
-            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+    <div className="space-y-8">
+      <header className="max-w-3xl space-y-4">
+        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-accent">
+          Academic profile
+        </p>
+        <h1 className="text-page-title font-bold tracking-tight">
+          Academic Research &amp; Scientific Publications
+        </h1>
+        <p className="text-body leading-relaxed text-muted-foreground">
+          {professionalProfile.academicLabel} and {professionalProfile.engineeringLabel}.{" "}
+          Research records are grouped by project and linked to their original
+          sources.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <a
+            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            href={socialLinks.googleScholar.href}
+            rel="noopener noreferrer"
+            target="_blank"
           >
-            {/* Header del proyecto */}
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold leading-6 text-slate-900">
-                  {g.projectTitle}
-                </h2>
-                {g.intro ? (
-                  <p className="mt-1 text-sm text-slate-700">{g.intro}</p>
+            Google Scholar <span className="sr-only">(opens in a new tab)</span>
+          </a>
+          <a
+            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            href={socialLinks.orcid.href}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            ORCID <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </div>
+      </header>
+
+      <dl
+        aria-label="Publication overview"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {[
+          { label: "Publications", value: metrics.total },
+          { label: "Research lines", value: metrics.researchLines },
+          { label: "Conference papers", value: metrics.conferencePapers },
+          { label: "Journal articles", value: metrics.journalArticles },
+        ].map((metric) => (
+          <div
+            className="rounded-xl border border-border bg-surface px-4 py-3"
+            key={metric.label}
+          >
+            <dt className="text-xs font-medium text-muted-foreground">
+              {metric.label}
+            </dt>
+            <dd className="mt-1 text-xl font-semibold text-foreground">
+              {metric.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="space-y-8">
+        {publicationGroups.map((group) => {
+          const groupEntries = entries.filter(
+            (entry) => entry.groupId === group.id,
+          );
+          return (
+            <section
+              aria-labelledby={`research-${group.id}`}
+              className="space-y-4"
+              key={group.id}
+            >
+              <header className="space-y-2">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+                      Research line
+                    </p>
+                    <h2
+                      className="text-section-heading font-semibold text-foreground"
+                      id={`research-${group.id}`}
+                    >
+                      {group.projectTitle}
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                      href={`/projects/${group.projectSlug}`}
+                    >
+                      Related project
+                    </Link>
+                    <a
+                      className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                      href={group.projectUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      Original project resource
+                      <span className="sr-only">(opens in a new tab)</span>
+                    </a>
+                  </div>
+                </div>
+                {group.intro ? (
+                  <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
+                    {group.intro}
+                  </p>
                 ) : null}
-              </div>
-              <a
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-50"
-                href={g.projectUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Project Page
-              </a>
-            </div>
+                {group.explainer ? (
+                  <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
+                    {group.explainer}
+                  </p>
+                ) : null}
+              </header>
 
-            {g.explainer ? (
-              <p className="mt-3 text-sm text-slate-700">{g.explainer}</p>
-            ) : null}
+              <div className="grid gap-4">
+                {groupEntries.map(({ publication }) => {
+                  const ieee = createIeeeCitation(publication);
+                  const bibtex = createBibTeXCitation(publication);
+                  const sourceLinks = getSourceLinks(publication);
+                  const issueYearDiffers =
+                    publication.date.slice(0, 4) !== String(publication.year);
 
-            {/* Lista de salidas (conference + journal) */}
-            <div className="mt-4 space-y-4">
-              {g.pubs
-                .sort((a, b) => b.date.localeCompare(a.date))
-                .map((p, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-lg border border-slate-200 p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
+                  return (
+                    <div id={publication.id} key={publication.id}>
+                      <Card>
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge>{p.kind}</Badge>
-                          <span className="text-xs text-slate-600">
-                            {formatDate(p.date)}
-                          </span>
+                          <PublicationTypeBadge>
+                            {publication.kind}
+                          </PublicationTypeBadge>
+                          <time
+                            className="text-sm text-muted-foreground"
+                            dateTime={publication.date}
+                          >
+                            Date in record: {formatDate(publication.date)}
+                          </time>
+                          {issueYearDiffers ? (
+                            <span className="text-sm text-muted-foreground">
+                              Issue year: {publication.year}
+                            </span>
+                          ) : null}
                         </div>
-                        <h3 className="mt-1 text-sm font-semibold text-slate-900">
-                          {p.title}
+
+                        <h3 className="mt-3 text-card-heading font-semibold text-foreground">
+                          {publication.title}
                         </h3>
-                        <p className="mt-1 text-xs text-slate-600">
-                          {p.venue}
-                          {p.country ? ` · ${p.country}` : ""}
-                          {p.issn ? ` · ISSN ${p.issn}` : ""}
+                        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                          {publication.venue}
+                          {publication.volume
+                            ? ` · Vol. ${publication.volume}`
+                            : ""}
+                          {publication.issue
+                            ? `, Issue ${publication.issue}`
+                            : ""}
+                          {publication.pages
+                            ? ` · pp. ${publication.pages}`
+                            : ""}
+                          {publication.publisher
+                            ? ` · ${publication.publisher}`
+                            : ""}
+                          {publication.country
+                            ? ` · ${publication.country}`
+                            : ""}
+                          {publication.location
+                            ? ` · ${publication.location}`
+                            : ""}
+                          {publication.issn
+                            ? ` · ISSN ${publication.issn}`
+                            : ""}
                         </p>
-                        {p.venueNote ? (
-                          <p className="mt-1 text-sm text-slate-700">
-                            {p.venueNote}
+                        {publication.venueNote ? (
+                          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                            {publication.venueNote}
                           </p>
                         ) : null}
-                      </div>
 
-                      <div className="flex flex-wrap gap-2">
-                        {p.doiUrl ? (
-                          <a
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-50"
-                            href={p.doiUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            View DOI
-                          </a>
-                        ) : null}
-                        {p.pdfUrl ? (
-                          <a
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-50"
-                            href={p.pdfUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            PDF
-                          </a>
-                        ) : null}
-                        {p.links?.map((l) => (
-                          <a
-                            key={l.href}
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-50"
-                            href={l.href}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {l.label}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
+                        <section
+                          aria-label="Authors"
+                          className="mt-4"
+                        >
+                          <h4 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                            Authors
+                          </h4>
+                          <ul className="mt-2 space-y-1 text-sm leading-6 text-foreground">
+                            {publication.contributors.map((contributor) => (
+                              <li key={contributor.name}>
+                                <span>{contributor.name}</span>
+                                {isPortfolioOwner(contributor.name) ? (
+                                  <span className="ms-2 inline-flex rounded-full bg-muted-surface px-2 py-0.5 text-xs font-semibold text-accent">
+                                    Portfolio owner
+                                  </span>
+                                ) : null}
+                                {contributor.role ? (
+                                  <span className="text-muted-foreground">
+                                    {" "}
+                                    — {contributor.role}
+                                  </span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
 
-                    {/* Contribuidores */}
-                    <div className="mt-3">
-                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Contributors
-                      </h4>
-                      <ul className="mt-1 text-sm text-slate-700 leading-relaxed">
-                        {p.contributors.map((c) => (
-                          <li key={c.name}>
-                            {c.name}
-                            {c.role ? (
-                              <span className="text-slate-500"> — {c.role}</span>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                      {p.doi ? (
-                        <div className="mt-1 text-xs text-slate-600">
-                          DOI: <span className="font-mono">{p.doi}</span>
-                        </div>
-                      ) : null}
+                        {publication.doi ? (
+                          <p className="mt-3 break-all text-sm text-muted-foreground">
+                            DOI: <span className="font-mono">{publication.doi}</span>
+                          </p>
+                        ) : null}
+
+                        {sourceLinks.length ? (
+                          <nav
+                            aria-label={`${publication.title} source links`}
+                            className="mt-4 flex flex-wrap gap-2"
+                          >
+                            {sourceLinks.map((link) => (
+                              <a
+                                className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                                href={link.href}
+                                key={`${link.label}-${link.href}`}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                              >
+                                {link.label}
+                                <span className="sr-only">
+                                  {" "}
+                                  (opens in a new tab)
+                                </span>
+                              </a>
+                            ))}
+                          </nav>
+                        ) : null}
+
+                        {ieee || bibtex ? (
+                          <details className="mt-5 border-t border-border pt-4">
+                            <summary className="cursor-pointer text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
+                              Citation formats
+                            </summary>
+                            <div className="mt-3 space-y-4">
+                              {ieee ? (
+                                <div>
+                                  <h4 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                                    IEEE
+                                  </h4>
+                                  <p className="mt-1 break-words text-sm leading-6 text-muted-foreground">
+                                    {ieee}
+                                  </p>
+                                </div>
+                              ) : null}
+                              {bibtex ? (
+                                <div>
+                                  <h4 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                                    BibTeX
+                                  </h4>
+                                  <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-muted-surface p-3 text-xs leading-5 text-foreground">
+                                    <code>{bibtex}</code>
+                                  </pre>
+                                </div>
+                              ) : null}
+                              <CitationTools ieee={ieee} bibtex={bibtex} />
+                            </div>
+                          </details>
+                        ) : (
+                          <p className="mt-4 text-sm text-muted-foreground">
+                            Citation formats are unavailable because required
+                            bibliographic fields are missing.
+                          </p>
+                        )}
+                      </Card>
                     </div>
-                  </div>
-                ))}
-            </div>
-          </article>
-        ))}
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
       </div>
 
-      {/* JSON-LD */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-    </section>
+      <JsonLd data={getPublicationsPageStructuredData(publications)} />
+    </div>
   );
 }

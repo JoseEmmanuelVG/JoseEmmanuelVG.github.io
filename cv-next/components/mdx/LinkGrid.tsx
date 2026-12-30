@@ -1,5 +1,3 @@
-"use client";
-
 export default function LinkGrid({
   items,
   columns = 2,
@@ -17,7 +15,7 @@ export default function LinkGrid({
           key={it.href}
           href={it.href}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="rounded-lg border border-slate-200 p-3 hover:bg-slate-50"
         >
           <div className="text-sm font-medium">{it.label}</div>

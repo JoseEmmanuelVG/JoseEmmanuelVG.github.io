@@ -1,64 +1,106 @@
-'use client';
+"use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import Card from "../components/Card";
-import Badge from "../components/Badge";
-import Section from "../components/Section";
 import type { ProjectMeta } from "../lib/content";
+import {
+  filterProjects,
+  getProjectOptions,
+  sortProjects,
+  type ProjectFilters as ProjectFilterState,
+  type ProjectSort,
+} from "../lib/project-catalog";
+import ProjectFilters from "./projects/ProjectFilters";
+import ProjectGrid from "./projects/ProjectGrid";
 
-export default function ProjectsClient({ projects }: { projects: ProjectMeta[] }) {
-  const [active, setActive] = useState<string[]>([]);
-  const allTags = useMemo(
-    () => Array.from(new Set(projects.flatMap(p => p.category || []))),
-    [projects]
-  );
+const initialFilters: ProjectFilterState = {
+  query: "",
+  category: "all",
+  technology: "all",
+  projectType: "all",
+};
 
-  const list = useMemo(
-    () =>
-      active.length
-        ? projects.filter(p => p.category?.some(c => active.includes(c)))
-        : projects,
-    [projects, active]
+export default function ProjectsClient({
+  projects,
+}: {
+  projects: ProjectMeta[];
+}) {
+  const [filters, setFilters] = useState(initialFilters);
+  const [sort, setSort] = useState<ProjectSort>("featured");
+
+  const categories = useMemo(
+    () => getProjectOptions(projects, "category"),
+    [projects],
   );
+  const technologies = useMemo(
+    () => getProjectOptions(projects, "tech"),
+    [projects],
+  );
+  const projectTypes = useMemo(
+    () => getProjectOptions(projects, "projectType"),
+    [projects],
+  );
+  const visibleProjects = useMemo(
+    () => sortProjects(filterProjects(projects, filters), sort),
+    [filters, projects, sort],
+  );
+  const hasActiveFilters =
+    filters.query.trim() !== "" ||
+    filters.category !== "all" ||
+    filters.technology !== "all" ||
+    filters.projectType !== "all";
+
+  function clearFilters() {
+    setFilters(initialFilters);
+  }
 
   return (
-    <>
-      <Section title="Categories">
-        <div className="flex flex-wrap gap-2">
-          {allTags.map(tag => {
-            const on = active.includes(tag);
-            return (
-              <button
-                key={tag}
-                onClick={() => setActive(on ? active.filter(t => t !== tag) : [...active, tag])}
-                className={`rounded-full border px-3 py-1 text-xs ${
-                  on ? "bg-slate-900 text-white" : "bg-white hover:bg-slate-50"
-                }`}
-              >
-                {tag}
-              </button>
-            );
-          })}
-        </div>
-      </Section>
+    <div className="space-y-6">
+      <ProjectFilters
+        categories={categories}
+        filters={filters}
+        hasActiveFilters={hasActiveFilters}
+        onClear={clearFilters}
+        onFiltersChange={setFilters}
+        onSortChange={setSort}
+        projectTypes={projectTypes}
+        sort={sort}
+        technologies={technologies}
+      />
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {list.map(p => (
-          <Card key={p.slug}>
-            <h3 className="font-semibold">{p.title}</h3>
-            {p.summary && <p className="mt-1 text-sm text-slate-600">{p.summary}</p>}
-            <div className="mt-2 flex flex-wrap gap-2">
-              {p.category?.map(c => <Badge key={c}>{c}</Badge>)}
-              {p.tech?.slice(0,3).map(t => <Badge key={t}>{t}</Badge>)}
-            </div>
-            <div className="mt-3 flex gap-3 text-sm">
-              <Link className="underline" href={`/projects/${p.slug}`}>View details</Link>
-              {p.repo && <a className="underline" href={p.repo} target="_blank">Repo</a>}
-            </div>
-          </Card>
-        ))}
-      </div>
-    </>
+      <p
+        aria-live="polite"
+        className="text-sm text-muted-foreground"
+        role="status"
+      >
+        Showing {visibleProjects.length} of {projects.length} projects
+      </p>
+
+      {visibleProjects.length ? (
+        <ProjectGrid projects={visibleProjects} />
+      ) : (
+        <section
+          aria-labelledby="project-empty-title"
+          className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center"
+        >
+          <h2
+            className="text-lg font-semibold text-foreground"
+            id="project-empty-title"
+          >
+            No projects match these filters
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Try a different search or clear one or more filters.
+          </p>
+          <button
+            className="mt-4 min-h-11 rounded-lg border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted-surface disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!hasActiveFilters}
+            onClick={clearFilters}
+            type="button"
+          >
+            Clear filters
+          </button>
+        </section>
+      )}
+    </div>
   );
 }

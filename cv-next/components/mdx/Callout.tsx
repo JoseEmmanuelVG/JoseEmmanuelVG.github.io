@@ -19,7 +19,7 @@ export default function Callout({
   return (
     <div
       className={`my-4 rounded-md border p-4 ${colors[type]}`}
-      role="alert"
+      role="note"
     >
       <strong className="block font-medium mb-1">{title}</strong>
       <div className="text-sm">{children}</div>

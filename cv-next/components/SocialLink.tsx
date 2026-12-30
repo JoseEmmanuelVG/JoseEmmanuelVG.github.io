@@ -3,24 +3,35 @@ type Props = {
   href: string;
   label: string;
   sub?: string;
-  // Puedes pasar un emoji, initial ("GH"), o un path local a un logo
-  icon?: string;       // e.g. "GH", "in", "OR", "📚"
+  icon?: string;
+  className?: string;
 };
 
-export default function SocialLink({ href, label, sub, icon }: Props) {
+export default function SocialLink({
+  href,
+  label,
+  sub,
+  icon,
+  className = "",
+}: Props) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex items-center gap-3 rounded-lg border px-3 py-2 hover:bg-slate-50"
+      className={`group flex min-h-12 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 shadow-card transition-colors hover:border-slate-300 hover:bg-muted-surface ${className}`}
     >
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600 group-hover:bg-slate-200">
+      <div
+        aria-hidden="true"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted-surface text-xs font-semibold text-muted-foreground group-hover:bg-slate-200"
+      >
         {icon ?? "↗"}
       </div>
       <div className="min-w-0">
-        <div className="truncate text-sm font-medium text-slate-900">{label}</div>
-        {sub ? <div className="truncate text-xs text-slate-600">{sub}</div> : null}
+        <div className="truncate text-sm font-medium text-foreground">{label}</div>
+        {sub ? (
+          <div className="truncate text-xs text-muted-foreground">{sub}</div>
+        ) : null}
       </div>
     </a>
   );

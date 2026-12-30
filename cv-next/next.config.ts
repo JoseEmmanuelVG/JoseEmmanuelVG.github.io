@@ -1,15 +1,12 @@
 // next.config.ts
 import type { NextConfig } from "next";
-import createMDX from "@next/mdx";
-
-const withMDX = createMDX({
-  extension: /\.mdx?$/,
-});
 
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
-  pageExtensions: ["ts", "tsx", "mdx"],
+  outputFileTracingRoot: process.cwd(),
+  transpilePackages: ["next-mdx-remote"],
+  turbopack: { root: process.cwd() },
 };
 
-export default withMDX(nextConfig);
+export default nextConfig;
