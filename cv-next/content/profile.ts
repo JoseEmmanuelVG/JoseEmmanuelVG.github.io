@@ -95,11 +95,11 @@ export const experience: TimelineItem[] = [
   microsoftExperience,
   {
     id: "ultrasist",
-    org: "ULTRASIST – An iLink Digital Company",
+    org: "iLink Digital MX – Ultrasist",
     start: "Sep 2024",
     end: "Oct 2025",
     location: "Mexico City, Mexico (Remote)",
-    logoSrc: "/images/logos/Ultrasist.png",
+    logoSrc: "/images/logos/IlinkDigitalMX.png",
     href: "https://www.ultrasist.mx/ultrasite/",
     positions: [
       {
